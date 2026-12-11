@@ -329,6 +329,10 @@
 
     const cloudRemote = location.protocol === "https:" && location.hostname.endsWith(".github.io");
 
+    function remotePeerId() {
+        return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
+    }
+
     function remotePeerOptions() {
         return cloudRemote ? { secure: true } : {
             host: location.hostname || "localhost",
@@ -338,7 +342,7 @@
     }
 
     window.MTVoicesUI = {
-        cloudRemote, remotePeerOptions,
+        cloudRemote, remotePeerId, remotePeerOptions,
         ask, bindPlaybackButton, byId, node, pausePreviews, renderAwardPlayers, renderBoard, renderFinal,
         renderHostQuestion, renderResults, renderSpecial, setHidden, specialLabel, typeLabel,
     };

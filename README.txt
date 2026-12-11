@@ -36,6 +36,7 @@ The phone is just a wireless remote for the host.
 Online mode
 Open the game on the host computer, choose Remote and scan the QR code.
 The online remote uses PeerJS Cloud.
+If the service is unreachable, use Connect directly over Wi-Fi. Scan the new QR code and paste the code shown on the phone into the host dialog. Put both devices on the same Wi-Fi network.
 https://imperiadicks.github.io/M-TVoices-web-SiGame/
 
 Local mode
