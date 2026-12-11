@@ -33,7 +33,13 @@ game from their smartphone — no need to be at the PC.
 The game itself (admin panel + TV screen) still runs entirely on the PC.
 The phone is just a wireless remote for the host.
 
-All devices must be on the same Wi-Fi network.
+Online mode
+Open the game on the host computer, choose Remote and scan the QR code.
+The online remote uses PeerJS Cloud.
+https://imperiadicks.github.io/M-TVoices-web-SiGame/
+
+Local mode
+Connect the computer and phone to the same Wi-Fi network.
 
 Requirements:
   - Node.js on the host PC (https://nodejs.org) — one-time install

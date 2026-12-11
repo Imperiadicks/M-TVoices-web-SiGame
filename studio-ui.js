@@ -327,7 +327,18 @@
         });
     }
 
+    const cloudRemote = location.protocol === "https:" && location.hostname.endsWith(".github.io");
+
+    function remotePeerOptions() {
+        return cloudRemote ? { secure: true } : {
+            host: location.hostname || "localhost",
+            port: 9001,
+            path: "/",
+        };
+    }
+
     window.MTVoicesUI = {
+        cloudRemote, remotePeerOptions,
         ask, bindPlaybackButton, byId, node, pausePreviews, renderAwardPlayers, renderBoard, renderFinal,
         renderHostQuestion, renderResults, renderSpecial, setHidden, specialLabel, typeLabel,
     };

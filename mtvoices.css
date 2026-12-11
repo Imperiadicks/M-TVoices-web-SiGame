@@ -574,7 +574,6 @@ label.file-pick[for] {
 .award-player-name { overflow-wrap: anywhere; }
 .award-player-score { color: var(--accent-light); font-variant-numeric: tabular-nums; }
 .award-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-.award-buttons .btn-danger { grid-column: 1 / -1; }
 .preview-box { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .preview-item { display: grid; align-content: start; gap: 8px; }
 .question-format { max-width: 100%; color: var(--muted); font-size: 10px; font-weight: 600; overflow-wrap: anywhere; }
