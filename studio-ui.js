@@ -78,9 +78,10 @@
         }
     }
 
-    function createMediaPlayer(kind, source) {
+    function createMediaPlayer(kind, source, id) {
         const frame = node("div", "inline-player");
         const media = node(kind, kind === "video" ? "inline-video" : "hidden");
+        if (id) media.id = id;
         media.src = source;
         media.preload = "metadata";
         if (kind === "video") media.playsInline = true;
@@ -184,6 +185,7 @@
 
         const status = byId("answer-stage-status");
         status.textContent = answerVisible ? t("studio_answer_public") : t("studio_answer_private");
+        if (!answerVisible && status.dataset.live === "true") byId("answer-audio")?.pause();
         status.dataset.live = String(answerVisible);
         byId("show-answer-btn").setAttribute("aria-pressed", String(answerVisible));
 
@@ -220,7 +222,7 @@
             image.alt = "";
             answer.append(image);
         }
-        if (question.answerAudioUrl) answer.append(createMediaPlayer("audio", question.answerAudioUrl));
+        if (question.answerAudioUrl) answer.append(createMediaPlayer("audio", question.answerAudioUrl, "answer-audio"));
         if (question.answerVideoUrl) answer.append(node("p", "cue-note", t("studio_answer_video")));
         if (!answer.childElementCount) answer.append(node("p", "cue-note", t("answer_not_specified")));
     }

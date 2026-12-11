@@ -192,7 +192,8 @@ function tn(state) {
         answer.dataset.live = String(Boolean(state.visible?.answer));
         byId("btn-show-answer").setAttribute("aria-pressed", answer.dataset.live);
         const hasVideo = question.type === "video" || Boolean(state.visible?.answer && question.answerVideoUrl);
-        const hasAudio = question.type === "audio" || question.type === "mashup" || Boolean(question.questionAudioUrl);
+        const hasAnswerAudio = state.visible?.answer && question.answerAudioUrl;
+        const hasAudio = question.type === "audio" || question.type === "mashup" || Boolean(question.questionAudioUrl || hasAnswerAudio);
         setHidden("btn-video-fullscreen", !hasVideo);
         setHidden("btn-media-toggle", !hasVideo && !hasAudio);
         setHidden("btn-show-question", question.type === "mashup");
