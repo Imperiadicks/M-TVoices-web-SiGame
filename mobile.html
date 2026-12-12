@@ -6,7 +6,7 @@
   <title>M&amp;TVoices · Пульт</title>
   <link rel="stylesheet" href="mtvoices.css">
   <script src="studio-ui.js"></script>
-<script src="remote-direct.js"></script>
+  <script src="remote-direct.js?v=2"></script>
 </head>
 <body class="remote-page">
   <header class="remote-header">
@@ -22,6 +22,7 @@
       <label for="direct-answer-code">Скопируйте код и вставьте его в окно «Пульт» на ПК.</label>
       <textarea id="direct-answer-code" rows="2" readonly></textarea>
       <button class="btn btn-main" id="direct-copy-btn">Скопировать код</button>
+      <p class="cue-note">После вставки кода держите эту страницу открытой.</p>
     </div>
 
 
@@ -238,6 +239,7 @@ async function connectDirect(offer) {
     rn("Подключение…", "orange");
     const code = MTVoicesUI.byId("direct-answer-code");
     const copy = MTVoicesUI.byId("direct-copy-btn");
+    let failed = false;
     copy.addEventListener("click", async () => {
         try {
             await navigator.clipboard.writeText(code.value);
@@ -264,9 +266,16 @@ async function connectDirect(offer) {
                 Ut.textContent = "Создайте новый QR-код на компьютере и отсканируйте его.";
                 Ut.style.display = "block";
             });
+        }, () => {
+            if (remoteReady) return;
+            failed = true;
+            rn("Ошибка связи", "red");
+            MTVoicesUI.setHidden("direct-answer-panel", true);
+            Ut.textContent = "Прямая связь не установилась. На компьютере можно создать QR-код с его локальным IP-адресом.";
+            Ut.style.display = "block";
         });
         code.value = answerCode;
-        if (!remoteReady) MTVoicesUI.setHidden("direct-answer-panel", false);
+        if (!remoteReady && !failed) MTVoicesUI.setHidden("direct-answer-panel", false);
     } catch (error) {
         console.error("Could not connect directly:", error);
         rn("Ошибка связи", "red");

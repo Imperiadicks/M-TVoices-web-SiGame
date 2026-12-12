@@ -1,9 +1,20 @@
 (() => {
     const chunkSize = 16 * 1024;
     const bufferedLimit = 1024 * 1024;
+    const iceConfig = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
+    const candidateLine = /^a=candidate:[^\r\n]+/gm;
 
-    async function encodeDescription(description) {
-        const stream = new Blob([description.sdp]).stream().pipeThrough(new CompressionStream("gzip"));
+    function isLANAddress(address) {
+        if (!/^(?:(?:0|[1-9]\d{0,2})\.){3}(?:0|[1-9]\d{0,2})$/.test(address)) return false;
+        const octets = address.split(".").map(Number);
+        const [first, second] = octets;
+        return octets.every(octet => octet < 256)
+            && (first === 10 || (first === 172 && second >= 16 && second <= 31)
+                || (first === 192 && second === 168) || (first === 169 && second === 254));
+    }
+
+    async function encodeDescription(sdp) {
+        const stream = new Blob([sdp]).stream().pipeThrough(new CompressionStream("gzip"));
         const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
         return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
     }
@@ -31,7 +42,24 @@
                 peer.addEventListener("icegatheringstatechange", changed);
             });
         }
-        return encodeDescription(peer.localDescription);
+        return peer.localDescription.sdp;
+    }
+
+    function addLANAddress(sdp, address) {
+        if (!isLANAddress(address)) return sdp;
+        // Keep the advertised mDNS candidate and offer its LAN IP as a second route.
+        return sdp.replace(candidateLine, line => {
+            const fields = line.split(" ");
+            if (fields[7] !== "host" || !fields[4].endsWith(".local")) return line;
+            fields[4] = address;
+            return `${line}\r\n${fields.join(" ")}`;
+        });
+    }
+
+    function onFailure(peer, handler) {
+        peer.addEventListener("iceconnectionstatechange", () => {
+            if (peer.iceConnectionState === "failed") handler?.();
+        });
     }
 
     function wrapChannel(peer, channel, { pack, unpack }) {
@@ -109,13 +137,17 @@
         };
     }
 
-    async function createOffer(codec) {
-        const peer = new RTCPeerConnection();
+    async function createOffer(codec, address, onFailed) {
+        const peer = new RTCPeerConnection(iceConfig);
+        onFailure(peer, onFailed);
         const connection = wrapChannel(peer, peer.createDataChannel("mtvoices"), codec);
         try {
-            const code = await gatherDescription(peer, await peer.createOffer());
+            const sdp = await gatherDescription(peer, await peer.createOffer());
+            if (!sdp.match(candidateLine)) {
+                throw new Error("no-ice-candidates");
+            }
             return {
-                code,
+                code: await encodeDescription(addLANAddress(sdp, address)),
                 connection,
                 async accept(answer) { await peer.setRemoteDescription(await decodeDescription(answer, "answer")); },
             };
@@ -125,17 +157,18 @@
         }
     }
 
-    async function createAnswer(offer, codec, onConnection) {
-        const peer = new RTCPeerConnection();
+    async function createAnswer(offer, codec, onConnection, onFailed) {
+        const peer = new RTCPeerConnection(iceConfig);
+        onFailure(peer, onFailed);
         peer.addEventListener("datachannel", event => onConnection(wrapChannel(peer, event.channel, codec)), { once: true });
         try {
             await peer.setRemoteDescription(await decodeDescription(offer, "offer"));
-            return await gatherDescription(peer, await peer.createAnswer());
+            return await encodeDescription(await gatherDescription(peer, await peer.createAnswer()));
         } catch (error) {
             peer.close();
             throw error;
         }
     }
 
-    window.MTVoicesDirect = { createOffer, createAnswer };
+    window.MTVoicesDirect = { createOffer, createAnswer, isLANAddress };
 })();

@@ -1,7 +1,7 @@
 <!doctype html><html lang="ru"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>M&amp;TVoices · Своя игра</title>
 <link rel="stylesheet" href="mtvoices.css">
 <script src="studio-ui.js"></script>
-<script src="remote-direct.js"></script>
+<script src="remote-direct.js?v=2"></script>
 </head><body><audio id="master-audio"></audio><video id="master-video" style="display:none;"></video>
 <div id="tv-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="tv-modal-title">
   <section class="modal-content">
@@ -35,8 +35,16 @@
     <form id="direct-remote-form" class="direct-pairing hidden">
       <label for="direct-answer-input" data-i18n="studio_direct_answer">Код, который покажет телефон</label>
       <textarea id="direct-answer-input" rows="2" required spellcheck="false"></textarea>
-      <button class="btn btn-main" data-i18n="studio_direct_connect">Подключить телефон</button>
+      <button class="btn btn-main" id="direct-connect-btn" data-i18n="studio_direct_connect">Подключить телефон</button>
     </form>
+    <details id="direct-lan-options" class="hidden">
+      <summary data-i18n="studio_direct_lan">Подключение по IP компьютера</summary>
+      <form id="direct-lan-form" class="direct-pairing">
+        <label for="direct-lan-input" data-i18n="studio_direct_lan_hint">На Mac откройте «Системные настройки» → «Wi-Fi» → «Подробнее» → «TCP/IP» и введите адрес IPv4.</label>
+        <input id="direct-lan-input" type="text" inputmode="decimal" placeholder="192.168.1.10" required spellcheck="false">
+        <button class="btn btn-sec" data-i18n="studio_direct_new_qr">Создать QR-код</button>
+      </form>
+    </details>
     <button class="btn btn-ghost dialog-close" id="close-remote-modal" data-i18n="close">Закрыть</button>
   </section>
 </div>
@@ -353,10 +361,17 @@ studio_direct_remote: {ru:"Напрямую по Wi-Fi",en:"Connect directly ove
 studio_direct_answer: {ru:"Код, который покажет телефон",en:"Code displayed on the phone"},
 studio_direct_connect: {ru:"Подключить телефон",en:"Connect phone"},
 studio_direct_scan: {ru:"ПК и телефон должны быть в одной Wi-Fi сети. Откройте QR-код на телефоне и вставьте сюда код с пульта.",en:"Use the same Wi-Fi on both devices. Scan the QR code on the phone, then paste the code displayed there."},
-studio_direct_wait: {ru:"Код принят. Ожидание телефона…",en:"Code accepted. Waiting for the phone…"},
+studio_direct_prepare: {ru:"Подготовка QR-кода…",en:"Preparing the QR code…"},
+studio_direct_wait: {ru:"Код принят. Оставьте страницу пульта открытой на телефоне.",en:"Code accepted. Keep the remote page open on your phone."},
 studio_direct_connected: {ru:"Телефон подключён",en:"Phone connected"},
 studio_direct_invalid: {ru:"Не удалось принять код. Проверьте, что он полностью скопирован с пульта.",en:"Could not accept the code. Check that you copied the whole code from the remote."},
-studio_direct_timeout: {ru:"Телефон не ответил. Проверьте Wi-Fi у обоих устройств и создайте новый QR-код.",en:"The phone did not respond. Check Wi-Fi on both devices and create a new QR code."},
+studio_direct_slow: {ru:"Соединение ещё устанавливается. Вернитесь на страницу пульта на телефоне. Если это не поможет, попробуйте подключение по IP компьютера.",en:"Still connecting. Return to the remote page on your phone. If it stays disconnected, try pairing with the computer's IP address."},
+studio_direct_unreachable: {ru:"Устройства не смогли установить прямую связь. Попробуйте подключение по IP компьютера или создайте новый QR-код.",en:"The devices could not establish a direct connection. Try pairing with the computer's IP address or create a new QR code."},
+studio_direct_no_address: {ru:"Браузер не нашёл ни одного адреса для прямой связи. Попробуйте открыть игру в другом браузере.",en:"The browser found no addresses for a direct connection. Try opening the game in another browser."},
+studio_direct_lan: {ru:"Подключение по IP компьютера",en:"Pair using the computer's IP address"},
+studio_direct_lan_hint: {ru:"На Mac откройте «Системные настройки» → «Wi-Fi» → «Подробнее» → «TCP/IP» и введите адрес IPv4.",en:"On Mac, open System Settings → Wi-Fi → Details → TCP/IP and enter the IPv4 address."},
+studio_direct_lan_invalid: {ru:"Введите локальный IPv4-адрес компьютера, например 192.168.1.10.",en:"Enter the computer's local IPv4 address, for example 192.168.1.10."},
+studio_direct_new_qr: {ru:"Создать QR-код",en:"Create QR code"},
 studio_direct_lost: {ru:"Связь потеряна. Нажмите «Напрямую по Wi-Fi», чтобы подключить телефон заново.",en:"Connection lost. Choose Connect directly over Wi-Fi to pair again."},
 studio_direct_failed: {ru:"Не удалось создать прямое подключение. Попробуйте открыть игру в обновлённом браузере.",en:"The browser could not start a direct connection. Try opening the game in an updated browser."},
 studio_open_remote_link: {ru:"Открыть ссылку пульта",en:"Open remote link"},
@@ -740,6 +755,7 @@ function resetRemoteDialog() {
     MTVoicesUI.setHidden("qrcode-container", true);
     MTVoicesUI.setHidden("remote-link", true);
     MTVoicesUI.setHidden("direct-remote-form", true);
+    MTVoicesUI.setHidden("direct-lan-options", true);
     MTVoicesUI.setHidden("direct-remote-btn", !MTVoicesUI.cloudRemote);
 }
 
@@ -777,16 +793,26 @@ async function openCloudRemote() {
     }
 }
 
-async function openDirectRemote() {
+async function openDirectRemote(address = "") {
     const attempt = ++remoteAttempt;
     resetRemoteDialog();
     const status = MTVoicesUI.byId("peer-id-display");
-    status.textContent = qt("studio_remote_connecting");
+    status.textContent = qt("studio_direct_prepare");
+    const options = MTVoicesUI.byId("direct-lan-options");
+    options.open = false;
     const previous = directRemote;
     directRemote = null;
     previous?.connection.close();
     try {
-        const remote = await MTVoicesDirect.createOffer({ pack: m, unpack: f });
+        const remote = await MTVoicesDirect.createOffer({ pack: m, unpack: f }, address, () => {
+            if (directRemote !== remote || remote.connection.open) return;
+            clearTimeout(remote.waitTimer);
+            directRemote = null;
+            remote.connection.close();
+            if (attempt !== remoteAttempt) return;
+            MTVoicesUI.setHidden("direct-remote-form", true);
+            status.textContent = qt("studio_direct_unreachable");
+        });
         if (attempt !== remoteAttempt) {
             remote.connection.close();
             return;
@@ -800,12 +826,15 @@ async function openDirectRemote() {
         };
         connection.on("open", () => {
             if (directRemote !== remote) return;
+            clearTimeout(remote.waitTimer);
             rr.addProvider(provider);
             if (remoteAttempt !== attempt) return;
             MTVoicesUI.setHidden("direct-remote-form", true);
+            MTVoicesUI.setHidden("direct-lan-options", true);
             status.textContent = qt("studio_direct_connected");
         });
         connection.on("close", () => {
+            clearTimeout(remote.waitTimer);
             rr.providers = rr.providers.filter(item => item !== provider);
             if (directRemote !== remote) return;
             directRemote = null;
@@ -814,12 +843,16 @@ async function openDirectRemote() {
         const url = new URL("mobile.html", location.href);
         url.hash = new URLSearchParams({ direct: remote.code }).toString();
         MTVoicesUI.byId("direct-answer-input").value = "";
+        MTVoicesUI.byId("direct-connect-btn").disabled = false;
         MTVoicesUI.setHidden("direct-remote-form", false);
+        MTVoicesUI.setHidden("direct-lan-options", false);
         status.textContent = qt("studio_direct_scan");
         await showRemoteLink(url, attempt);
     } catch (error) {
         console.error("Could not start direct remote:", error);
-        if (attempt === remoteAttempt) status.textContent = qt("studio_direct_failed");
+        if (attempt === remoteAttempt) {
+            status.textContent = qt(error.message === "no-ice-candidates" ? "studio_direct_no_address" : "studio_direct_failed");
+        }
     }
 }
 
@@ -828,22 +861,38 @@ async function acceptDirectRemote(event) {
     const remote = directRemote;
     if (!remote) return;
     const status = MTVoicesUI.byId("peer-id-display");
+    const submit = MTVoicesUI.byId("direct-connect-btn");
+    if (submit.disabled) return;
+    submit.disabled = true;
     try {
         await remote.accept(MTVoicesUI.byId("direct-answer-input").value);
         if (directRemote === remote && !remote.connection.open) {
             status.textContent = qt("studio_direct_wait");
             const attempt = remoteAttempt;
-            setTimeout(() => {
+            remote.waitTimer = setTimeout(() => {
                 if (remoteAttempt !== attempt || directRemote !== remote || remote.connection.open) return;
-                remote.connection.close();
-                directRemote = null;
-                status.textContent = qt("studio_direct_timeout");
-            }, 12000);
+                status.textContent = qt("studio_direct_slow");
+            }, 20000);
         }
     } catch (error) {
         console.warn("Invalid direct pairing answer:", error);
-        if (directRemote === remote) status.textContent = qt("studio_direct_invalid");
+        if (directRemote === remote) {
+            submit.disabled = false;
+            status.textContent = qt("studio_direct_invalid");
+        }
     }
+}
+
+function regenerateDirectQR(event) {
+    event.preventDefault();
+    const input = MTVoicesUI.byId("direct-lan-input");
+    const address = input.value.trim();
+    if (!MTVoicesDirect.isLANAddress(address)) {
+        input.setCustomValidity(qt("studio_direct_lan_invalid"));
+        input.reportValidity();
+        return;
+    }
+    openDirectRemote(address);
 }
 
 async function mr(e){const t=e.target;if(!t.files||0===t.files.length)return;if(ar)return void(t.value="");ar=!0;const n=document.getElementById("siq-load-status");try{n&&(n.textContent=qt("loading"),n.style.color="var(--secondary)");const e=t.files[0];t.value="",await or.loadPack(e),wr(),n&&(or.stateManager.getState(),n.textContent=qt("ready"))}catch(e){console.error("Error loading .siq:",e),n&&(n.textContent=qt("error")+": "+e.message,n.style.color="var(--danger)")}finally{ar=!1}}async function gr(e){const t=e.target;if(!t.files||0===t.files.length)return;if(ar)return void(t.value="");ar=!0;const n=document.getElementById("load-status");n&&(n.textContent=qt("files_loading"),n.style.color="var(--secondary)",n.removeAttribute("data-i18n"));try{const e=Array.from(t.files);t.value="";const n=tr.getState(),r=[...n.players],i={};for(const e in n.rounds)i[e]={},n.rounds[e].forEach(t=>{const n=`${t.category}_${t.score}_${t.type}_${t.specialType||""}`;i[e][n]=t.played||!1});const s=ir.parseFileStructure(e),{questions:o,fileStorage:a}=await ir.processFiles(s);ir.setFileStorage(a);const c={},d=[];o.forEach(e=>{c[e.round]||(c[e.round]=[],d.push(e.round)),c[e.round].push(e)});for(const e in i)if(c[e]){const t=i[e];c[e].forEach(e=>{const n=`${e.category}_${e.score}_${e.type}_${e.specialType||""}`;void 0!==t[n]&&(e.played=t[n])})}tr.setRounds(c,d),r.length>0&&tr.setPlayers(r),n.currentRoundName&&d.includes(n.currentRoundName)&&tr.setCurrentRoundName(n.currentRoundName),wr(),rr.syncState(tr.getState()),nr.saveGameState(tr.getState());const l=document.getElementById("load-status");if(l){const e=Object.values(c).reduce((e,t)=>e+t.length,0),t=d.length;l.textContent=`${qt("files_loaded")}: ${t} ${qt("rounds_count")}, ${e} ${qt("questions_count")}`,l.style.color="var(--secondary)",l.removeAttribute("data-i18n")}}catch(e){const t=document.getElementById("load-status");t&&(t.textContent=qt("studio_no_package"),t.style.color="",t.setAttribute("data-i18n","studio_no_package")),console.error("Error loading folder:",e)}finally{ar=!1}}async function yr(state) {
@@ -892,5 +941,7 @@ dr.renderPlayers(e.players,(e,t)=>{tr.updatePlayerName(e,t),wr(),rr.syncState(tr
     document.getElementById("siq-input")?.click();
   });
   document.getElementById("add-player-btn")?.addEventListener("click",()=>{tr.addPlayer(),wr(),rr.syncState(tr.getState())}),document.getElementById("save-btn")?.addEventListener("click",()=>{nr.saveGameState(tr.getState())}),document.getElementById("open-results-btn")?.addEventListener("click",()=>{tr.setMode("RESULTS");const e=document.getElementById("grid-view"),t=document.getElementById("round-control"),n=document.getElementById("final-round-container"),r=document.getElementById("admin-results-view");e&&e.classList.add("hidden"),t&&t.classList.add("hidden"),n&&n?.classList.add("hidden"),r&&r.classList.remove("hidden"),rr.syncState(tr.getState()),nr.saveGameState(tr.getState())}),document.getElementById("back-to-game-btn")?.addEventListener("click",()=>{tr.setMode("GRID"),wr(),rr.syncState(tr.getState()),nr.saveGameState(tr.getState())}),document.getElementById("load-btn")?.addEventListener("click",()=>{const e=nr.loadGameState();e&&yr(e).catch(e=>{console.error("Ошибка загрузки состояния:",e)})}),document.getElementById("remote-control-btn")?.addEventListener("click", openCloudRemote),
-document.getElementById("direct-remote-btn")?.addEventListener("click", openDirectRemote),
+document.getElementById("direct-remote-btn")?.addEventListener("click", () => openDirectRemote()),
+document.getElementById("direct-lan-form")?.addEventListener("submit", regenerateDirectQR),
+document.getElementById("direct-lan-input")?.addEventListener("input", event => event.currentTarget.setCustomValidity("")),
 document.getElementById("direct-remote-form")?.addEventListener("submit", acceptDirectRemote),document.getElementById("close-remote-modal")?.addEventListener("click",()=>{document.getElementById("remote-modal")?.classList.add("hidden")});const n=()=>{const e=document.getElementById("lang-toggle");if(e){const t=$t(),n=e.querySelector("span");n&&(n.textContent=qt("ru"===t?"lang_switch_to_en":"lang_switch_to_ru"))}};document.getElementById("lang-toggle")?.addEventListener("click",()=>{const e="ru"===$t()?"en":"ru";var t;jt=t=e,localStorage.setItem("game_language",t),Vt(),n();const r=document.getElementById("snow-toggle");if(r){const e="true"===localStorage.getItem("lotto_snow_enabled"),t=r.querySelector("span");t?t.textContent=qt(e?"snow":"snow_off"):r.textContent=qt(e?"snow":"snow_off")}wr()}),setTimeout(()=>{n()},100),document.getElementById("reset-btn")?.addEventListener("click",async () => { if (await MTVoicesUI.ask(qt("reset_confirm"), {confirm:true})) { nr.clearAll(); location.reload(); } }),document.getElementById("open-tv-btn")?.addEventListener("click",()=>{const e=document.getElementById("tv-modal");e&&e.classList.remove("hidden")}),document.getElementById("close-tv-modal")?.addEventListener("click",()=>{const e=document.getElementById("tv-modal");e&&e.classList.add("hidden")}),document.getElementById("open-new-tab")?.addEventListener("click",()=>{window.open(`${window.location.pathname}?screen=game`,"_blank");const e=document.getElementById("tv-modal");e&&e.classList.add("hidden")}),document.getElementById("open-popup")?.addEventListener("click",()=>{const e=(screen.width-1920)/2,t=(screen.height-1080)/2;window.open(`${window.location.pathname}?screen=game`,"TVScreen",`width=1920,height=1080,left=${e},top=${t},resizable=yes,scrollbars=no`);const n=document.getElementById("tv-modal");n&&n.classList.add("hidden")}),document.getElementById("open-same")?.addEventListener("click",()=>{window.location.href=`${window.location.pathname}?screen=game`});let r=nr.loadSnowEnabled();const i=document.getElementById("snow-toggle");if(i){const e=()=>{const e=i.querySelector("span");e?e.textContent=qt(r?"snow":"snow_off"):i.textContent=qt(r?"snow":"snow_off")};e(),i.addEventListener("click",()=>{r=!r,nr.saveSnowEnabled(r),e(),rr.toggleSnow(r)})}document.getElementById("back-to-grid-btn")?.addEventListener("click",()=>{hr&&hr.pause(),pr&&pr.pause(),tr.setPlaying(!1),tr.setVideoPlaying(!1),tr.setMode("GRID"),tr.setCurrentQuestion(null),tr.setVisibility({music:!1,text:!1,question:!1,answer:!1});const e=document.getElementById("grid-view"),t=document.getElementById("round-control");e&&e.classList.remove("hidden"),t&&t.classList.add("hidden"),wr(),rr.syncState(tr.getState()),nr.saveGameState(tr.getState())});const o=document.getElementById("played-status-checkbox");o&&o.addEventListener("change",e=>{const t=tr.getState().currentQuestionId;t&&(tr.markQuestionPlayed(t,e.target.checked),rr.syncState(tr.getState()),nr.saveGameState(tr.getState()))}),function(){const e=document.getElementById("play-btn");e&&hr&&e.addEventListener("click",()=>{or.dispatch({type:"TOGGLE_AUDIO"})});const t=document.getElementById("seek-bar");t&&hr&&(t.addEventListener("input",e=>{hr.seek(parseFloat(e.target.value))}),hr&&hr.setOnTimeUpdate((e,n)=>{t.max=n.toString(),t.value=e.toString();const r=document.getElementById("time-current"),i=document.getElementById("time-total");r&&(r.textContent=hr.getFormattedCurrentTime()),i&&(i.textContent=hr.getFormattedDuration())}));const n=document.getElementById("volume-slider");n&&hr&&n.addEventListener("input",e=>{hr.setVolume(parseFloat(e.target.value))})}(),function(){const e=document.getElementById("video-play-btn-small");e&&pr&&e.addEventListener("click",()=>{or.dispatch({type:"TOGGLE_VIDEO"})});const t=document.getElementById("video-seek-bar");t&&pr&&(t.addEventListener("input",e=>{pr.seek(parseFloat(e.target.value)),rr.syncVideo({event:"seek",currentTime:pr.getCurrentTime(),isPlaying:pr.isPlaying(),playbackRate:1,volume:pr.getVolume(),duration:pr.getDuration()})}),pr&&pr.setOnTimeUpdate((e,n)=>{t.max=n.toString(),t.value=e.toString();const r=document.getElementById("video-time-current"),i=document.getElementById("video-time-total");r&&(r.textContent=pr.getFormattedCurrentTime()),i&&(i.textContent=pr.getFormattedDuration())})),document.getElementById("video-seek-back-30")?.addEventListener("click",()=>{pr&&(pr.seekRelative(-30),rr.syncVideo({event:"seek",currentTime:pr.getCurrentTime(),isPlaying:pr.isPlaying(),playbackRate:1,volume:pr.getVolume(),duration:pr.getDuration()}))}),document.getElementById("video-seek-back-10")?.addEventListener("click",()=>{pr&&(pr.seekRelative(-10),rr.syncVideo({event:"seek",currentTime:pr.getCurrentTime(),isPlaying:pr.isPlaying(),playbackRate:1,volume:pr.getVolume(),duration:pr.getDuration()}))}),document.getElementById("admin-video-fullscreen-btn")?.addEventListener("click",()=>{rr.sendToggleFullscreen()}),document.getElementById("video-seek-forward-10")?.addEventListener("click",()=>{pr&&(pr.seekRelative(10),rr.syncVideo({event:"seek",currentTime:pr.getCurrentTime(),isPlaying:pr.isPlaying(),playbackRate:1,volume:pr.getVolume(),duration:pr.getDuration()}))}),document.getElementById("video-seek-forward-30")?.addEventListener("click",()=>{pr&&(pr.seekRelative(30),rr.syncVideo({event:"seek",currentTime:pr.getCurrentTime(),isPlaying:pr.isPlaying(),playbackRate:1,volume:pr.getVolume(),duration:pr.getDuration()}))})}(),document.getElementById("reveal-music-btn")?.addEventListener("click",()=>{const e=tr.getCurrentQuestion();if(e&&"mashup"===e.type&&(tr.getState().visible.music||or.dispatch({type:"REVEAL_MEDIA",payload:"music"}),e.previewMusic)){const t=document.getElementById("admin-img-music");t&&(t.src=e.previewMusic,t.style.display="block")}}),document.getElementById("reveal-text-btn")?.addEventListener("click",()=>{const e=tr.getCurrentQuestion();if(e&&"mashup"===e.type&&(tr.getState().visible.text||or.dispatch({type:"REVEAL_MEDIA",payload:"text"}),e.previewText)){const t=document.getElementById("admin-img-text");t&&(t.src=e.previewText,t.style.display="block")}}),document.getElementById("show-question-btn")?.addEventListener("click",()=>{const e=tr.getCurrentQuestion();e&&"mashup"!==e.type&&or.dispatch({type:"REVEAL_MEDIA",payload:"question"})}),document.getElementById("show-answer-btn")?.addEventListener("click",()=>{const e=tr.getCurrentQuestion();or.dispatch({type:"SHOW_ANSWER"}),e&&dr&&dr.updateQuestionPanel(e,!0)}),document.getElementById("confetti-btn")?.addEventListener("click",()=>{or.dispatch({type:"TRIGGER_CONFETTI"})}),document.getElementById("award-full-btn")?.addEventListener("click",()=>{fr("full")}),document.getElementById("award-half-btn")?.addEventListener("click",()=>{fr("half")})}(),rr.onMessage(e=>{e&&"REQUEST_SYNC"===e.type&&rr.syncState(tr.getState()),e&&"GAME_ACTION"===e.type&&e.action&&or.dispatch(e.action),e&&"TOGGLE_FULLSCREEN"===e.type&&rr.sendToggleFullscreen()}),setInterval(()=>{const e=tr.getState();Object.keys(e.rounds).length>0&&nr.saveGameState(e)},3e4),Vt();const i=nr.loadGameState();if(i){const e="ru"===$t()?`Загрузить сохранение от ${new Date(i.serializedAt).toLocaleString()}?`:`Load save from ${new Date(i.serializedAt).toLocaleString()}?`;MTVoicesUI.ask(e, {confirm:true}).then(accepted => { if (accepted) yr(i); })}window.adminUIHandlers={onNameChange:(e,t)=>{tr.updatePlayerName(e,t),wr(),rr.syncState(tr.getState())},onScoreChange:(e,t)=>{tr.updatePlayerScore(e,t),rr.syncState(tr.getState())},onRemove:e=>{tr.removePlayer(e)&&(wr(),rr.syncState(tr.getState()))},onQuestionClick:e=>{br(e)},onRoundChange:e=>{tr.setCurrentRoundName(e),tr.setMode("GRID");const t=document.getElementById("grid-view"),n=document.getElementById("round-control");t&&t.classList.remove("hidden"),n&&n.classList.add("hidden"),wr(),rr.syncState(tr.getState())}},wr()}(),window.app={stateManager:tr,syncService:rr,storageService:nr}})()})();</script></body></html>
